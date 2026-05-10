@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>番茄钟</title>
+<style>
+  :root {
+    --focus: #FF6B6B;
+    --focus-glow: rgba(255, 107, 107, 0.3);
+    --short-break: #51CF66;
+    --short-break-glow: rgba(81, 207, 102, 0.3);
+    --long-break: #339AF0;
+    --long-break-glow: rgba(51, 154, 240, 0.3);
+    --bg-start: #0f0f1a;
+    --bg-end: #1a1a2e;
+    --card: rgba(255, 255, 255, 0.04);
+    --card-border: rgba(255, 255, 255, 0.08);
+    --text: #e0e0e0;
+    --text-dim: #888;
+    --ring-bg: rgba(255, 255, 255, 0.06);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, var(--bg-start) 0%, var(--bg-end) 100%);
+    user-select: none;
+    -webkit-user-select: none;
+    transition: background 0.6s ease;
+  }
+
+  .app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+    padding: 20px;
+  }
+
+  /* ---- Header ---- */
+  .header {
+    text-align: center;
+  }
+
+  .header h1 {
+    font-size: 28px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: 4px;
+  }
+
+  .header .subtitle {
+    font-size: 13px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    margin-top: 4px;
+  }
+
+  /* ---- Mode Tabs ---- */
+  .mode-tabs {
+    display: flex;
+    gap: 4px;
+    background: var(--card);
+    border-radius: 30px;
+    padding: 4px;
+    border: 1px solid var(--card-border);
+    backdrop-filter: blur(10px);
+  }
+
+  .mode-tab {
+    padding: 10px 22px;
+    border: none;
+    background: transparent;
+    color: var(--text-dim);
+    font-size: 14px;
+    font-weight: 500;
+    border-radius: 26px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+
+  .mode-tab.active {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+  }
+
+  .mode-tab:hover:not(.active) {
+    color: #bbb;
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  /* ---- Timer Ring ---- */
+  .timer-container {
+    position: relative;
+    width: 320px;
+    height: 320px;
+  }
+
+  .timer-ring {
+    transform: rotate(-90deg);
+    width: 100%;
+    height: 100%;
+  }
+
+  .ring-bg {
+    fill: none;
+    stroke: var(--ring-bg);
+    stroke-width: 8;
+  }
+
+  .ring-progress {
+    fill: none;
+    stroke: var(--focus);
+    stroke-width: 8;
+    stroke-linecap: round;
+    transition: stroke 0.5s ease, stroke-dashoffset 1s linear;
+  }
+
+  .ring-progress.instant {
+    transition: stroke 0.5s ease, stroke-dashoffset 0s;
+  }
+
+  .timer-display {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+
+  .timer-time {
+    font-size: 72px;
+    font-weight: 300;
+    color: #fff;
+    letter-spacing: 4px;
+    font-variant-numeric: tabular-nums;
+    font-family: 'SF Mono', 'Cascadia Code', 'Consolas', 'PingFang SC', monospace;
+    line-height: 1;
+  }
+
+  .timer-label {
+    font-size: 14px;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    margin-top: 8px;
+    text-transform: uppercase;
+  }
+
+  /* ---- Controls ---- */
+  .controls {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .btn {
+    border: none;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    outline: none;
+  }
+
+  .btn:focus-visible {
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.3);
+  }
+
+  .btn-start {
+    width: 64px;
+    height: 64px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.1);
+    border: 2px solid rgba(255, 255, 255, 0.2);
+    color: #fff;
+    font-size: 24px;
+  }
+
+  .btn-start:hover {
+    background: rgba(255, 255, 255, 0.18);
+    transform: scale(1.05);
+  }
+
+  .btn-start:active {
+    transform: scale(0.95);
+  }
+
+  .btn-start.is-running {
+    border-color: var(--focus);
+    background: rgba(255, 107, 107, 0.15);
+  }
+
+  .btn-reset {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--text-dim);
+    font-size: 18px;
+  }
+
+  .btn-reset:hover {
+    color: #fff;
+    border-color: rgba(255, 255, 255, 0.3);
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  /* ---- Stats ---- */
+  .stats {
+    display: flex;
+    gap: 40px;
+  }
+
+  .stat {
+    text-align: center;
+  }
+
+  .stat-value {
+    font-size: 24px;
+    font-weight: 600;
+    color: #fff;
+    letter-spacing: 1px;
+  }
+
+  .stat-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    margin-top: 2px;
+    text-transform: uppercase;
+  }
+
+  /* ---- Glow ---- */
+  .glow {
+    position: absolute;
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    filter: blur(80px);
+    opacity: 0.15;
+    transition: background 0.6s ease;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: -1;
+  }
+
+  .glow.focus { background: var(--focus); }
+  .glow.short-break { background: var(--short-break); }
+  .glow.long-break { background: var(--long-break); }
+
+  /* ---- Completion Overlay ---- */
+  .completion-toast {
+    position: fixed;
+    top: 30px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-120px);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(20px);
+    color: #fff;
+    padding: 14px 28px;
+    border-radius: 30px;
+    font-size: 15px;
+    letter-spacing: 2px;
+    transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    z-index: 100;
+    pointer-events: none;
+  }
+
+  .completion-toast.show {
+    transform: translateX(-50%) translateY(0);
+  }
+
+  /* ---- Responsive ---- */
+  @media (max-width: 480px) {
+    .timer-container {
+      width: 260px;
+      height: 260px;
+    }
+    .timer-time {
+      font-size: 56px;
+    }
+    .mode-tab {
+      padding: 8px 14px;
+      font-size: 12px;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <h1>番茄钟</h1>
+    <div class="subtitle">POMODORO TIMER</div>
+  </div>
+
+  <div class="mode-tabs" id="modeTabs">
+    <button class="mode-tab active" data-mode="focus">专注</button>
+    <button class="mode-tab" data-mode="shortBreak">短休息</button>
+    <button class="mode-tab" data-mode="longBreak">长休息</button>
+  </div>
+
+  <div class="timer-container">
+    <div class="glow focus" id="glow"></div>
+    <svg class="timer-ring" id="timerRing" viewBox="0 0 300 300">
+      <circle class="ring-bg" cx="150" cy="150" r="136"/>
+      <circle class="ring-progress" id="ringProgress" cx="150" cy="150" r="136"
+              stroke-dasharray="854.5" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-display">
+      <div class="timer-time" id="timerTime">25:00</div>
+      <div class="timer-label" id="timerLabel">专注</div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-reset" id="btnReset" title="重置 (R)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="1 4 1 10 7 10"/>
+        <path d="M3.5 17.5A9 9 0 1 0 2 12"/>
+      </svg>
+    </button>
+    <button class="btn btn-start" id="btnStart" title="开始 / 暂停 (空格)">
+      <svg id="iconPlay" width="28" height="28" viewBox="0 0 24 24" fill="currentColor">
+        <polygon points="6,3 20,12 6,21"/>
+      </svg>
+      <svg id="iconPause" width="28" height="28" viewBox="0 0 24 24" fill="currentColor" style="display:none">
+        <rect x="5" y="3" width="5" height="18" rx="1"/>
+        <rect x="14" y="3" width="5" height="18" rx="1"/>
+      </svg>
+    </button>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-value" id="sessionCount">0</div>
+      <div class="stat-label">完成次数</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value" id="totalFocus">0 min</div>
+      <div class="stat-label">总专注时长</div>
+    </div>
+  </div>
+</div>
+
+<div class="completion-toast" id="toast"></div>
+
+<script>
+  const DURATIONS = {
+    focus: 25 * 60,
+    shortBreak: 5 * 60,
+    longBreak: 15 * 60
+  };
+
+  const LABELS = {
+    focus: '专注',
+    shortBreak: '短休息',
+    longBreak: '长休息'
+  };
+
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 136; // ~854.5
+
+  // ---- State ----
+  let state = {
+    mode: 'focus',
+    timeLeft: DURATIONS.focus,
+    totalTime: DURATIONS.focus,
+    isRunning: false,
+    sessions: 0,
+    totalFocusMinutes: 0,
+    timerId: null
+  };
+
+  // ---- DOM refs ----
+  const $timerTime = document.getElementById('timerTime');
+  const $timerLabel = document.getElementById('timerLabel');
+  const $ringProgress = document.getElementById('ringProgress');
+  const $btnStart = document.getElementById('btnStart');
+  const $btnReset = document.getElementById('btnReset');
+  const $iconPlay = document.getElementById('iconPlay');
+  const $iconPause = document.getElementById('iconPause');
+  const $glow = document.getElementById('glow');
+  const $toast = document.getElementById('toast');
+  const $sessionCount = document.getElementById('sessionCount');
+  const $totalFocus = document.getElementById('totalFocus');
+  const $modeTabs = document.getElementById('modeTabs');
+
+  // ---- Init ring ----
+  $ringProgress.style.strokeDasharray = RING_CIRCUMFERENCE;
+  $ringProgress.style.strokeDashoffset = '0';
+
+  // ---- Render ----
+  function formatTime(seconds) {
+    const m = Math.floor(seconds / 60);
+    const s = seconds % 60;
+    return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+  }
+
+  function updateRingProgress() {
+    const fraction = state.timeLeft / state.totalTime;
+    $ringProgress.style.strokeDashoffset = RING_CIRCUMFERENCE * (1 - fraction);
+  }
+
+  function getAccentColor() {
+    if (state.mode === 'focus') return 'var(--focus)';
+    if (state.mode === 'shortBreak') return 'var(--short-break)';
+    return 'var(--long-break)';
+  }
+
+  function render() {
+    $timerTime.textContent = formatTime(state.timeLeft);
+    $timerLabel.textContent = LABELS[state.mode];
+    updateRingProgress();
+    $ringProgress.style.stroke = getAccentColor();
+
+    // Update button state
+    if (state.isRunning) {
+      $btnStart.classList.add('is-running');
+      $iconPlay.style.display = 'none';
+      $iconPause.style.display = 'block';
+    } else {
+      $btnStart.classList.remove('is-running');
+      $iconPlay.style.display = 'block';
+      $iconPause.style.display = 'none';
+    }
+
+    // Update glow
+    $glow.className = 'glow ' + state.mode;
+
+    // Update stats
+    $sessionCount.textContent = state.sessions;
+    $totalFocus.textContent = state.totalFocusMinutes + ' min';
+  }
+
+  function updateModeTab() {
+    document.querySelectorAll('.mode-tab').forEach(tab => {
+      tab.classList.toggle('active', tab.dataset.mode === state.mode);
+    });
+  }
+
+  function switchMode(mode) {
+    state.mode = mode;
+    state.timeLeft = DURATIONS[mode];
+    state.totalTime = DURATIONS[mode];
+    state.isRunning = false;
+    clearInterval(state.timerId);
+    state.timerId = null;
+    $ringProgress.classList.add('instant');
+    updateModeTab();
+    render();
+    // Force reflow then remove instant
+    void $ringProgress.offsetWidth;
+    $ringProgress.classList.remove('instant');
+  }
+
+  // ---- Timer ----
+  function tick() {
+    if (state.timeLeft <= 0) return;
+
+    state.timeLeft--;
+    $timerTime.textContent = formatTime(state.timeLeft);
+
+    if (state.timeLeft % 1 === 0) {
+      updateRingProgress();
+    }
+
+    if (state.timeLeft <= 0) {
+      complete();
+    }
+  }
+
+  function start() {
+    if (state.timeLeft <= 0) {
+      state.timeLeft = state.totalTime;
+      updateRingProgress();
+    }
+    state.isRunning = true;
+    state.timerId = setInterval(tick, 1000);
+    $ringProgress.classList.remove('instant');
+    render();
+  }
+
+  function pause() {
+    state.isRunning = false;
+    clearInterval(state.timerId);
+    state.timerId = null;
+    render();
+  }
+
+  function reset() {
+    pause();
+    state.timeLeft = DURATIONS[state.mode];
+    state.totalTime = DURATIONS[state.mode];
+    $ringProgress.classList.add('instant');
+    render();
+    void $ringProgress.offsetWidth;
+    $ringProgress.classList.remove('instant');
+  }
+
+  function complete() {
+    pause();
+    if (state.timeLeft < 0) state.timeLeft = 0;
+    render();
+    playBeep();
+
+    if (state.mode === 'focus') {
+      state.sessions++;
+      state.totalFocusMinutes += Math.floor(DURATIONS.focus / 60);
+      showToast('专注完成！休息一下吧 🎉');
+      // Auto-switch to break
+      setTimeout(() => {
+        if (!state.isRunning) {
+          switchMode(state.sessions % 4 === 0 ? 'longBreak' : 'shortBreak');
+          start();
+        }
+      }, 1500);
+    } else {
+      showToast('休息结束，继续加油！💪');
+      setTimeout(() => {
+        if (!state.isRunning) {
+          switchMode('focus');
+        }
+      }, 1500);
+    }
+  }
+
+  // ---- Audio (Web Audio API beep) ----
+  function playBeep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [880, 1100, 1320];
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.15);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.15 + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + i * 0.15);
+        osc.stop(ctx.currentTime + i * 0.15 + 0.3);
+      });
+    } catch (_) { /* audio not available */ }
+  }
+
+  function showToast(msg) {
+    $toast.textContent = msg;
+    $toast.classList.add('show');
+    clearTimeout($toast._hideId);
+    $toast._hideId = setTimeout(() => $toast.classList.remove('show'), 3000);
+  }
+
+  // ---- Event handlers ----
+  document.getElementById('btnStart').addEventListener('click', () => {
+    if (state.isRunning) pause();
+    else start();
+  });
+
+  $btnReset.addEventListener('click', reset);
+
+  $modeTabs.addEventListener('click', (e) => {
+    const tab = e.target.closest('.mode-tab');
+    if (!tab) return;
+    const mode = tab.dataset.mode;
+    if (mode !== state.mode) switchMode(mode);
+  });
+
+  // Keyboard shortcuts
+  document.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'KeyS') {
+      e.preventDefault();
+      if (state.isRunning) pause();
+      else start();
+    }
+    if (e.code === 'KeyR') {
+      e.preventDefault();
+      reset();
+    }
+    if (e.code === 'Digit1') switchMode('focus');
+    if (e.code === 'Digit2') switchMode('shortBreak');
+    if (e.code === 'Digit3') switchMode('longBreak');
+  });
+
+  // ---- Init ----
+  render();
+</script>
+
+</body>
+</html>
